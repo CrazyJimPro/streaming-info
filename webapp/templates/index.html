@@ -26,6 +26,7 @@
       <h1>Streaming-Info</h1>
       <p class="subtitle">
         Was in den nächsten {{ zeitraum_wochen }} Wochen startet &mdash; bis {{ bis.strftime('%d.%m.%Y') }}
+        &middot; Gestartetes bleibt {{ rueckblick_tage }} Tage stehen
         <span class="version" title="Installierte Version">&middot; v{{ version }}</span>
       </p>
       {# Eine Zeile statt eines Chips je Quelle: wie frisch die Daten sind,
@@ -179,7 +180,7 @@
   {% set etikett_text = eintrag.festes_label or festes_label %}
   {% set details_url = url_for('details', medientyp=eintrag.medientyp, tmdb_id=eintrag.tmdb_id) %}
   {% set ist_gemerkt = gemerkt or (eintrag.tmdb_id, eintrag.medientyp) in gemerkt_ids %}
-  <article class="karte" data-medientyp="{{ eintrag.medientyp }}" data-kennung="{{ eintrag.medientyp }}-{{ eintrag.tmdb_id }}"
+  <article class="karte{{ ' gestartet' if eintrag.gestartet else '' }}" data-medientyp="{{ eintrag.medientyp }}" data-kennung="{{ eintrag.medientyp }}-{{ eintrag.tmdb_id }}"
            data-quellen="{{ eintrag.anbieter_liste | map(attribute='schluessel') | join(' ') }}">
     {% if eintrag.neu %}<span class="neu-band">Neu</span>{% endif %}
     {# Nur zwei kleine Knoepfe auf der Karte - Trailer, Beschreibung und die
@@ -256,8 +257,50 @@
         {% endif %}
       </div>
       {% endif %}
+      {# Gestartete Kino-/Digitalfilme: wo sie inzwischen laufen (beim Abruf
+         geholt, siehe scraper/run.py:_bezug_gestarteter_filme). Fehlt die
+         Angabe ganz (None), ist seit dem Update noch kein Abruf gelaufen. #}
+      {% if eintrag.bezug_kurz is defined and eintrag.bezug_kurz is not none %}
+      <div class="jetzt-verfuegbar">
+        {% for gruppe in eintrag.bezug_kurz %}
+        <div class="bezug-zeile" title="{{ gruppe.beschriftung }}: {{ gruppe.alle }}">
+          <span class="bezug-art">Jetzt &middot; {{ gruppe.beschriftung }}</span>
+          <span class="badges">
+            {% for a in gruppe.anbieter %}<span class="badge" style="background:{{ a.farbe }}">{{ a.name }}</span>{% endfor %}
+            {% if gruppe.mehr %}<span class="badge badge-mehr">+{{ gruppe.mehr }}</span>{% endif %}
+          </span>
+        </div>
+        {% else %}
+          {% if eintrag.art == 'digital' %}<span class="leer-hinweis">Noch bei keinem Anbieter gelistet</span>{% endif %}
+        {% endfor %}
+      </div>
+      {% endif %}
     </div>
   </article>
+  {% endmacro %}
+
+  {# Ein Bereich der Ansicht "Nach Bereich": erst das Kommende, das Naechste
+     vorn; darunter, was in den letzten Tagen schon gestartet ist, das
+     Juengste vorn. Die Untergruppe blendet der Schnellfilter mit aus, wenn
+     keine ihrer Karten passt (data-kartengruppe). #}
+  {% macro bereich_karten(eintraege, leer_text) %}
+    {% set kommend = eintraege | rejectattr('gestartet') | list %}
+    {% set gestartet = eintraege | selectattr('gestartet') | sort(attribute='startdatum', reverse=true) | list %}
+    {% if kommend %}
+    <div class="karten-grid" data-kartengruppe>
+      {% for eintrag in kommend %}{{ kachel(eintrag) }}{% endfor %}
+    </div>
+    {% else %}
+    <p class="leer-hinweis">{{ leer_text }}</p>
+    {% endif %}
+    {% if gestartet %}
+    <div class="gestartet-gruppe" data-kartengruppe>
+      <h3 class="gestartet-ueberschrift">Bereits gestartet <span class="woche-zeitraum">letzte {{ rueckblick_tage }} Tage</span></h3>
+      <div class="karten-grid">
+        {% for eintrag in gestartet %}{{ kachel(eintrag) }}{% endfor %}
+      </div>
+    </div>
+    {% endif %}
   {% endmacro %}
 
   {% if merkliste %}
@@ -308,24 +351,12 @@
   <div data-ansicht-inhalt="bereich">
   <section class="abschnitt" data-abschnitt="streaming">
     <h2>📺 Startet demnächst im Streaming</h2>
-    {% if streaming %}
-    <div class="karten-grid">
-      {% for eintrag in streaming %}{{ kachel(eintrag) }}{% endfor %}
-    </div>
-    {% else %}
-    <p class="leer-hinweis">Für die gewählten Anbieter ist in diesem Zeitraum kein Serien- oder Staffelstart angekündigt. Ein längerer Vorschau-Zeitraum in den <a href="{{ url_for('einstellungen_seite') }}">Einstellungen</a> bringt meist mehr.</p>
-    {% endif %}
+    {{ bereich_karten(streaming, 'Für die gewählten Anbieter ist in diesem Zeitraum kein Serien- oder Staffelstart angekündigt. Ein längerer Vorschau-Zeitraum in den Einstellungen bringt meist mehr.') }}
   </section>
 
   <section class="abschnitt" data-abschnitt="kino">
     <h2>🎬 Kinostarts</h2>
-    {% if kino %}
-    <div class="karten-grid">
-      {% for eintrag in kino %}{{ kachel(eintrag) }}{% endfor %}
-    </div>
-    {% else %}
-    <p class="leer-hinweis">Keine Kinostarts im gewählten Zeitraum gefunden.</p>
-    {% endif %}
+    {{ bereich_karten(kino, 'Keine Kinostarts im gewählten Zeitraum gefunden.') }}
   </section>
 
   <section class="abschnitt" data-abschnitt="digital">
@@ -337,14 +368,10 @@
       Filme, für die ein Termin für die digitale Auswertung (Streaming/Kauf) angekündigt ist.
       <strong>Ohne Plattformangabe:</strong> TMDB nennt für kommende Filme kein Portal &mdash;
       das Datum stimmt, wo der Film dann läuft, steht dort schlicht nicht.
+      <strong>Nach dem Start</strong> weiß TMDB es meistens: Bereits gestartete Filme
+      zeigen dann, wo du sie im Abo, zum Leihen oder Kaufen findest.
     </p>
-    {% if digital %}
-    <div class="karten-grid">
-      {% for eintrag in digital %}{{ kachel(eintrag) }}{% endfor %}
-    </div>
-    {% else %}
-    <p class="leer-hinweis">Keine digitalen Filmstarts im gewählten Zeitraum angekündigt.</p>
-    {% endif %}
+    {{ bereich_karten(digital, 'Keine digitalen Filmstarts im gewählten Zeitraum angekündigt.') }}
   </section>
   </div>
 

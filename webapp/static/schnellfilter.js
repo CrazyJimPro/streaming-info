@@ -57,6 +57,12 @@
       // Bei aktivem Filter verschwinden Abschnitte ohne Treffer ganz - sonst
       // stuende z.B. bei "nur Netflix" ein leerer Kino-Abschnitt herum.
       abschnitt.hidden = aktiv && sichtbare === 0;
+      // Dasselbe eine Ebene tiefer: "Bereits gestartet" (ab v1.9.0) ohne
+      // passende Karte soll nicht als leere Ueberschrift stehen bleiben.
+      abschnitt.querySelectorAll("[data-kartengruppe]").forEach(function (gruppe) {
+        var treffer = gruppe.querySelectorAll(".karte:not([hidden])").length;
+        gruppe.hidden = aktiv && treffer === 0;
+      });
       if (sichtbare > 0) irgendwasSichtbar = true;
     });
 

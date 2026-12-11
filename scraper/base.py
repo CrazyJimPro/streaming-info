@@ -9,6 +9,12 @@ USER_AGENT = "Streaming-Info-Privatscraper/1.0"
 REQUEST_TIMEOUT = 15
 API_BASIS_URL = "https://api.themoviedb.org/3"
 
+# Wie lange ein bereits gestarteter Titel noch in Streaming/Kino/Digital
+# stehen bleibt (ab v1.9.0). Wer die App ein paar Tage nicht oeffnet, sieht so
+# trotzdem, was in der Zwischenzeit angelaufen ist. Gilt fuer den Abruf (der
+# so weit zurueckschaut) und fuer die Anzeige gleichermassen.
+RUECKBLICK_TAGE = 14
+
 
 @dataclass
 class TitelEintrag:

@@ -37,7 +37,8 @@ MAX_SEITEN_KINO = 25  # 25 x 20 = 500 Titel, nach Popularitaet sortiert
 MAX_SEITEN_DIGITAL = 15
 MAX_SEITEN_SERIEN = 10
 # Staffelstarts kosten eine Detailabfrage pro Kandidat, deshalb ein Deckel.
-MAX_STAFFEL_KANDIDATEN = 120
+# 150 statt 120 seit v1.9.0: das Fenster reicht jetzt zwei Wochen zurueck.
+MAX_STAFFEL_KANDIDATEN = 150
 
 # --- Rauschfilter --------------------------------------------------------
 # Frueher stand hier vote_count>=5. Fuer eine Vorschau ist das untauglich, und
@@ -196,7 +197,9 @@ def hole_verfuegbarkeit_mehrere(
         schluessel = (eintrag["tmdb_id"], eintrag["medientyp"])
         return schluessel, hole_anbieter_fuer_titel(session, api_key, eintrag["medientyp"], eintrag["tmdb_id"])
 
-    with ThreadPoolExecutor(max_workers=len(eintraege)) as pool:
+    # Gedeckelt: seit v1.9.0 kommen hier auch alle gestarteten Kino- und
+    # Digitalfilme der letzten zwei Wochen durch, das sind schnell 50 Titel.
+    with ThreadPoolExecutor(max_workers=min(len(eintraege), 10)) as pool:
         return dict(pool.map(_einzeln, eintraege))
 
 
@@ -504,6 +507,29 @@ def hole_kommende_serien(
     return ergebnisse
 
 
+def _staffelstart(detail: dict) -> tuple[str | None, int | None]:
+    """Datum und Nummer des Staffelstarts, um den es bei einer Serie gerade
+    geht - oder (None, None), wenn sie einfach weiterlaeuft.
+
+    Kommend: die naechste Folge ist die ERSTE einer Staffel. Schon gestartet
+    (ab v1.9.0, fuer den Rueckblick): dann fuehrt TMDB als naechste Folge
+    bereits Folge 2 oder gar keine mehr (ganze Staffel an einem Tag). Das
+    Startdatum steht in dem Fall an der Staffel der zuletzt gelaufenen Folge;
+    ob es in den Rueckblick faellt, entscheidet der Aufrufer per Zeitfenster.
+    Bei einem Dauerlaeufer liegt dieses Datum Monate zurueck und faellt raus.
+    """
+    naechste = detail.get("next_episode_to_air") or {}
+    if naechste.get("episode_number") == 1:
+        return naechste.get("air_date"), naechste.get("season_number")
+    nummer = (detail.get("last_episode_to_air") or {}).get("season_number")
+    if nummer is None:
+        return None, None
+    staffel = next((s for s in detail.get("seasons") or [] if s.get("season_number") == nummer), None)
+    if not staffel or not staffel.get("air_date"):
+        return None, None
+    return staffel["air_date"], nummer
+
+
 def hole_kommende_staffeln(
     session: requests.Session,
     api_key: str,
@@ -520,7 +546,8 @@ def hole_kommende_staffeln(
     holen. Nur wenn die naechste Folge die ERSTE einer Staffel ist
     (episode_number == 1), ist es ein Staffelstart - sonst laeuft die Staffel
     schon und die Serie gehoert nicht in eine Startliste (so fallen z.B.
-    woechentliche Dauerlaeufer wie Talk- oder Animeserien heraus).
+    woechentliche Dauerlaeufer wie Talk- oder Animeserien heraus). Fuer schon
+    gestartete Staffeln im Rueckblick siehe _staffelstart.
     """
     if not network_ids:
         return []
@@ -544,13 +571,9 @@ def hole_kommende_staffeln(
         except TmdbFehler as exc:
             logger.error("Detailabruf Serie %s fehlgeschlagen: %s", rohdaten.get("id"), exc)
             continue
-        naechste = detail.get("next_episode_to_air") or {}
-        if naechste.get("episode_number") != 1:
-            continue
-        datum = naechste.get("air_date")
+        datum, staffel = _staffelstart(detail)
         if not datum or not (ab.isoformat() <= datum <= bis.isoformat()):
             continue
-        staffel = naechste.get("season_number")
         # Staffel 1 kommt bereits ueber hole_kommende_serien herein.
         if staffel is not None and staffel <= 1:
             continue

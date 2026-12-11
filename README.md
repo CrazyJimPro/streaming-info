@@ -13,10 +13,12 @@ Ein privates, lokales Tool. Es zeigt in einer kleinen Web-App im Browser,
 - **Suche** — „Wo läuft das?“: Titel eingeben, die App zeigt, bei welchem Anbieter
   er in Deutschland abrufbar ist
 
-Was **bereits läuft**, steht bewusst nicht drin. Die Übersicht beantwortet
-„worauf kann ich mich freuen", nicht „was liegt gerade im Katalog". Einzige
-Ausnahme ist „Neu im Abo“: Abo-Starts von Filmen kündigt TMDB nicht an, sie
-lassen sich erst am Starttag erkennen.
+Was **schon länger läuft**, steht bewusst nicht drin. Die Übersicht beantwortet
+„worauf kann ich mich freuen", nicht „was liegt gerade im Katalog". Was **in den
+letzten 14 Tagen gestartet** ist, bleibt aber noch stehen — siehe
+[Bereits gestartet](#bereits-gestartet-die-letzten-14-tage). „Neu im Abo“ ist
+ohnehin rückblickend: Abo-Starts von Filmen kündigt TMDB nicht an, sie lassen
+sich erst am Starttag erkennen.
 
 Es läuft **nichts im Hintergrund**: Daten werden geholt, wenn du die App
 startest — und mit dem Knopf **„Beenden"** ist alles wieder aus. Kein Dienst,
@@ -30,6 +32,7 @@ keine geplante Aufgabe, kein Cronjob.
 | es täglich benutzen | [Starten und beenden](#starten-und-beenden) |
 | auf der Startseite nur Netflix, nur Filme o. Ä. sehen | [Schnellfilter](#schnellfilter-nur-bestimmte-anbieter-oder-nur-filme) |
 | sehen, was diese und nächste Woche startet – egal wo | [Ansicht nach Woche](#ansicht-nach-woche) |
+| sehen, was gestartet ist, während ich die App nicht offen hatte | [Bereits gestartet](#bereits-gestartet-die-letzten-14-tage) |
 | auf einen Blick die großen Starts der Woche sehen | [Highlights der Woche](#highlights-der-woche) |
 | mir vorab einen Trailer ansehen | [Trailer ansehen](#trailer-ansehen) |
 | mehr zu einem Titel erfahren (Beschreibung, Darsteller, FSK) | [Detailansicht](#detailansicht) |
@@ -219,8 +222,10 @@ Ganz links in der Filterleiste sitzt der Umschalter
 
 - **Nach Bereich** (wie bisher): getrennte Abschnitte für Streaming, Kino und
   Digital.
-- **Nach Woche:** alles gemischt und nach Kalenderwochen sortiert — **„Diese
-  Woche"**, **„Nächste Woche"**, danach **„KW 47 · 16.11.–22.11."** usw.
+- **Nach Woche:** alles gemischt und nach Kalenderwochen sortiert — zuerst
+  **„Vorletzte Woche"** und **„Letzte Woche"** (bereits Gestartetes, siehe
+  unten), dann **„Diese Woche"**, **„Nächste Woche"**, danach
+  **„KW 47 · 16.11.–22.11."** usw.
   Woher ein Titel kommt, zeigt weiterhin sein farbiges Abzeichen (Netflix,
   Kino, digital …).
 
@@ -231,6 +236,38 @@ Anders als der Schnellfilter **merkt sich die App die gewählte Ansicht**:
 Wer einmal „Nach Woche" gewählt hat, bekommt sie auch beim nächsten Öffnen.
 Gespeichert wird das im Browser. Auf einem anderen Rechner oder in einem
 anderen Browser beginnt die Seite wieder mit „Nach Bereich".
+
+---
+
+# Bereits gestartet: die letzten 14 Tage
+
+Wer die App ein paar Tage nicht öffnet, verpasst trotzdem nichts: Was in den
+**letzten 14 Tagen gestartet** ist, bleibt auf der Startseite stehen — nicht nur
+gemerkte Titel, sondern alles aus Streaming, Kino und Digital.
+
+- **Nach Bereich:** In jedem Abschnitt steht zuerst das Kommende. Darunter folgt
+  **„Bereits gestartet"**, das zuletzt Gestartete vorn.
+- **Nach Woche:** Die Wochen **„Vorletzte Woche"** und **„Letzte Woche"** stehen
+  vor „Diese Woche".
+- Gestartete Karten sind **etwas blasser** und tragen statt des Countdowns
+  **„gestern"** bzw. **„vor 5 Tagen"**. Fährst du mit der Maus darüber, sind sie
+  wieder voll da. Merken (☆), Ausblenden (✕) und die Detailansicht funktionieren
+  wie gewohnt.
+- **Kino- und Digitalfilme zeigen nach dem Start, wo sie jetzt laufen:**
+  „Jetzt · Im Abo: Netflix" oder „Jetzt · Leihen/Kaufen: Amazon Video, Apple TV
+  Store +3". Vor dem Start kennt TMDB dafür keinen Anbieter, danach meistens
+  schon. Steht da „Noch bei keinem Anbieter gelistet", hat TMDB noch nichts
+  eingetragen — das ändert sich oft nach ein paar Tagen. Den vollen Text zeigt
+  der Tooltip, wenn du mit der Maus auf die Zeile zeigst.
+- Auch Titel, die erst **angekündigt wurden und gestartet sind, während die App
+  geschlossen war**, tauchen hier auf und tragen dann das rote Band „Neu".
+
+Der Schnellfilter wirkt auch auf diese Karten. Das Banner „Highlights der
+Woche" zeigt weiterhin nur Kommendes.
+
+**Direkt nach dem Update** holt der erste Abruf die Starts der letzten 14 Tage
+nach. Sie erscheinen ohne „Neu"-Band, weil du sie vorher schon als
+Ankündigung gesehen hattest.
 
 ---
 

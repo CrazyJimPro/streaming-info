@@ -37,7 +37,7 @@ from scraper.einstellungen import (  # noqa: E402
     speichere_api_schluessel,
     speichere_einstellungen,
 )
-from scraper.base import TmdbFehler, neue_session  # noqa: E402
+from scraper.base import RUECKBLICK_TAGE, TmdbFehler, neue_session  # noqa: E402
 from scraper.filter import SPRACHNAMEN, filtere_zeilen  # noqa: E402
 from scraper.kalender import baue_ics  # noqa: E402
 from scraper.sicherung import (  # noqa: E402
@@ -263,8 +263,13 @@ def _countdown_text(tage: int | None) -> str:
     Vorschau die eigentlich interessante Information."""
     if tage is None:
         return ""
-    if tage <= 0:
+    if tage == 0:
         return "heute"
+    # Ab v1.9.0 bleiben gestartete Titel RUECKBLICK_TAGE lang stehen.
+    if tage == -1:
+        return "gestern"
+    if tage < 0:
+        return f"vor {-tage} Tagen"
     if tage == 1:
         return "morgen"
     if tage < 7:
@@ -272,6 +277,46 @@ def _countdown_text(tage: int | None) -> str:
     if tage < 14:
         return "nächste Woche"
     return f"in {tage // 7} Wochen"
+
+
+BEZUG_MAX_BADGES = 3
+
+
+def _bezug_kurz(roh: str | None, farben: dict[str, str]) -> list[dict] | None:
+    """Wo ein gestarteter Kino-/Digitalfilm laeuft, knapp genug fuer eine
+    Karte: Abo/kostenlos je eigene Zeile, Leihen und Kaufen zusammengefasst
+    (dort stehen oft dieselben acht Shops doppelt), je hoechstens drei Namen
+    plus "+N". Die eigenen Anbieter zuerst und in ihrer Farbe.
+
+    None = noch nie abgefragt (Abruf seit dem Update noch nicht gelaufen),
+    [] = TMDB kennt fuer Deutschland keinen Anbieter."""
+    if not roh:
+        return None
+    try:
+        gruppen = json.loads(roh)
+    except ValueError:
+        return None
+    zusammen: dict[str, list[str]] = {}
+    for gruppe in gruppen:
+        art = gruppe.get("art")
+        beschriftung = "Leihen/Kaufen" if art in ("rent", "buy") else gruppe.get("beschriftung", "")
+        namen = zusammen.setdefault(beschriftung, [])
+        namen.extend(n for n in gruppe.get("anbieter", []) if n not in namen)
+    ergebnis = []
+    for beschriftung, namen in zusammen.items():
+        # Spielarten desselben Dienstes ("Netflix Kids", "Netflix Standard
+        # with Ads" neben "Netflix") wuerden die drei Plaetze belegen.
+        namen = [n for n in namen if not any(n != m and n.startswith(m + " ") for m in namen)]
+        namen.sort(key=lambda n: (n not in farben, n.lower()))
+        ergebnis.append(
+            {
+                "beschriftung": beschriftung,
+                "anbieter": [{"name": n, "farbe": farben.get(n, SONSTIGES_FARBE)} for n in namen[:BEZUG_MAX_BADGES]],
+                "mehr": max(0, len(namen) - BEZUG_MAX_BADGES),
+                "alle": ", ".join(namen),
+            }
+        )
+    return ergebnis
 
 
 def _starts_aufbereiten(zeilen: list[dict], anbieter_karte: dict[str, dict], heute: date) -> list[dict]:
@@ -291,11 +336,17 @@ def _starts_aufbereiten(zeilen: list[dict], anbieter_karte: dict[str, dict], heu
             }
         )
     ergebnis = list(gruppiert.values())
+    farben = {a["tmdb_name"]: a["farbe"] for a in anbieter_karte.values() if a.get("tmdb_name")}
     for eintrag in ergebnis:
         tage = _tage_bis(eintrag.get("startdatum"), heute)
         eintrag["poster_url"] = _poster_url(eintrag.get("poster_pfad"))
         eintrag["start_lesbar"] = _datum_lesbar(eintrag.get("startdatum"))
         eintrag["countdown"] = _countdown_text(tage)
+        # Schon gestartet (Rueckblick, ab v1.9.0): Karte etwas blasser, bei
+        # Kino/Digital dazu, wo der Film inzwischen laeuft.
+        eintrag["gestartet"] = tage is not None and tage < 0
+        if eintrag["gestartet"] and eintrag.get("art") in ("kino", "digital"):
+            eintrag["bezug_kurz"] = _bezug_kurz(eintrag.get("bezug_json"), farben)
         erstmals = eintrag.get("erstmals_gesehen_am")
         eintrag["neu"] = bool(_neu_seit and erstmals and erstmals > _neu_seit)
         # Staffelstarts brauchen den Zusatz, sonst sieht die Kachel aus wie
@@ -467,7 +518,9 @@ def _eigene_termine_anwenden(merkliste: list[dict], einstellungen: dict, anbiete
         eintrag["feste_farbe"], eintrag["festes_label"] = anbieter["farbe"], anbieter["name"]
 
 
-def _eigene_termine_im_zeitraum(einstellungen: dict, anbieter_karte: dict, heute: date, bis: date) -> list[dict]:
+def _eigene_termine_im_zeitraum(
+    einstellungen: dict, anbieter_karte: dict, heute: date, ab: date, bis: date
+) -> list[dict]:
     """Eigene Termine im Vorschau-Zeitraum als Start-Zeilen, damit sie auch im
     Streaming-/Kino-Bereich, in der Wochenansicht und im Kalender stehen. Die
     Daten kommen aus den Einstellungen - nach dem Speichern stimmt die Anzeige
@@ -475,7 +528,7 @@ def _eigene_termine_im_zeitraum(einstellungen: dict, anbieter_karte: dict, heute
     merkliste = einstellungen.get("merkliste", [])
     zeilen = []
     for termin in einstellungen.get("eigene_termine", []):
-        if not (heute.isoformat() <= termin["datum"] <= bis.isoformat()):
+        if not (ab.isoformat() <= termin["datum"] <= bis.isoformat()):
             continue
         gemerkt = [m for m in merkliste if m["tmdb_id"] == termin["tmdb_id"] and m["medientyp"] == termin["medientyp"]]
         if not gemerkt:
@@ -503,6 +556,9 @@ def _abschnitte_laden(einstellungen: dict, anbieter_karte: dict, heute: date) ->
     Stand zeigen."""
     zeitraum_wochen = einstellungen.get("zeitraum_wochen", 8)
     bis = heute + timedelta(weeks=zeitraum_wochen)
+    # Gestartetes bleibt noch eine Weile stehen (ab v1.9.0) - wer ein paar
+    # Tage nicht reinschaut, soll nicht verpassen, was inzwischen anlief.
+    ab = heute - timedelta(days=RUECKBLICK_TAGE)
 
     # Nur aktive Anbieter zeigen - der Scan holt zwar nur diese, aber nach dem
     # Abwaehlen eines Anbieters lagen dessen Starts sonst noch in der Datenbank.
@@ -510,15 +566,15 @@ def _abschnitte_laden(einstellungen: dict, anbieter_karte: dict, heute: date) ->
 
     streaming_rows = [
         z
-        for z in hole_starts_im_zeitraum(heute, bis, ("serie", "staffel"), db_pfad=DB_PFAD)
+        for z in hole_starts_im_zeitraum(ab, bis, ("serie", "staffel"), db_pfad=DB_PFAD)
         if z["anbieter"] in aktive
     ]
     streaming = _starts_aufbereiten(filtere_zeilen(streaming_rows, einstellungen), anbieter_karte, heute)
 
-    digital_rows = hole_starts_im_zeitraum(heute, bis, ("digital",), db_pfad=DB_PFAD)
+    digital_rows = hole_starts_im_zeitraum(ab, bis, ("digital",), db_pfad=DB_PFAD)
     digital = _starts_aufbereiten(filtere_zeilen(digital_rows, einstellungen), anbieter_karte, heute)
 
-    kino_rows = hole_starts_im_zeitraum(heute, bis, ("kino",), db_pfad=DB_PFAD)
+    kino_rows = hole_starts_im_zeitraum(ab, bis, ("kino",), db_pfad=DB_PFAD)
     kino = _starts_aufbereiten(filtere_zeilen(kino_rows, einstellungen), anbieter_karte, heute)
 
     # Kino und Digital tragen statt der Anbieter-Badges ein festes Etikett. Es
@@ -532,7 +588,7 @@ def _abschnitte_laden(einstellungen: dict, anbieter_karte: dict, heute: date) ->
 
     # Eigene Termine: ein Kinotermin zu den Kinostarts, alles andere zum
     # Streaming - dort sortiert nach Datum mit hinein.
-    for eintrag in _eigene_termine_im_zeitraum(einstellungen, anbieter_karte, heute, bis):
+    for eintrag in _eigene_termine_im_zeitraum(einstellungen, anbieter_karte, heute, ab, bis):
         if eintrag["anbieter_liste"][0]["schluessel"] == "kino":
             eintrag["feste_farbe"], eintrag["festes_label"] = kino_farbe, "Kino"
             kino.append(eintrag)
@@ -594,7 +650,9 @@ def _highlights(streaming: list[dict], kino: list[dict], digital: list[dict], he
     for eintrag in streaming + kino + digital:
         popularitaet = eintrag.get("popularitaet")
         skala = _HIGHLIGHT_SKALA.get(eintrag.get("art"))
-        if not popularitaet or not skala or eintrag["startdatum"] > bis:
+        # Nur Kommendes: Gestartetes steht seit v1.9.0 zwar mit in den Listen,
+        # gehoert aber nicht in ein Banner "was diese Woche kommt".
+        if not popularitaet or not skala or eintrag.get("gestartet") or eintrag["startdatum"] > bis:
             continue
         kandidaten.append((popularitaet / skala, eintrag))
     kandidaten.sort(key=lambda paar: paar[0], reverse=True)
@@ -632,7 +690,11 @@ def _zeitleiste(streaming: list[dict], kino: list[dict], digital: list[dict], he
     for montag, eintraege in wochen.items():
         sonntag = montag + timedelta(days=6)
         abstand = (montag - diese_woche).days // 7
-        if abstand <= 0:
+        if abstand == -1:
+            titel = "Letzte Woche"
+        elif abstand < -1:
+            titel = "Vorletzte Woche" if abstand == -2 else f"KW {montag.isocalendar()[1]}"
+        elif abstand == 0:
             titel = "Diese Woche"
         elif abstand == 1:
             titel = "Nächste Woche"
@@ -729,6 +791,7 @@ def index():
         heute=heute,
         bis=bis,
         zeitraum_wochen=zeitraum_wochen,
+        rueckblick_tage=RUECKBLICK_TAGE,
         scan=_scan_status,
         api_schluessel_fehlt=api_schluessel_fehlt,
         einrichtung_offen=einrichtung_offen,

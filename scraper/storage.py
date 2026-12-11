@@ -15,6 +15,7 @@ Tabelle wird nicht mehr beschrieben oder gelesen.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import closing
 from datetime import date, datetime
@@ -39,6 +40,8 @@ CREATE TABLE IF NOT EXISTS titel (
     aktualisiert_am TEXT NOT NULL,
     popularitaet REAL,
     backdrop_pfad TEXT,
+    bezug_json TEXT,
+    bezug_am TEXT,
     PRIMARY KEY (tmdb_id, medientyp)
 );
 
@@ -99,6 +102,12 @@ def init_db(db_pfad: Path = DB_PFAD) -> None:
             conn.execute("ALTER TABLE titel ADD COLUMN popularitaet REAL")
         if "backdrop_pfad" not in spalten:
             conn.execute("ALTER TABLE titel ADD COLUMN backdrop_pfad TEXT")
+        # Wo ein gestarteter Kino-/Digitalfilm inzwischen laeuft (ab v1.9.0),
+        # beim Abruf geholt statt bei jedem Seitenaufruf.
+        if "bezug_json" not in spalten:
+            conn.execute("ALTER TABLE titel ADD COLUMN bezug_json TEXT")
+        if "bezug_am" not in spalten:
+            conn.execute("ALTER TABLE titel ADD COLUMN bezug_am TEXT")
         # Fuer "Neu seit letztem Besuch" (ab v0.13.0): Zeilen von vor diesem
         # Feld bekommen gesehen_am als Ersatzwert, statt beim naechsten Besuch
         # geschlossen als "neu" aufzuleuchten.
@@ -211,7 +220,9 @@ def hole_merkliste_eintraege(merkliste: list[dict], db_pfad: Path = DB_PFAD) -> 
     return ergebnis
 
 
-def entferne_unbestaetigte_starts(anbieter: str, stand: date, db_pfad: Path = DB_PFAD) -> int:
+def entferne_unbestaetigte_starts(
+    anbieter: str, stand: date, nur_ab: date | None = None, db_pfad: Path = DB_PFAD
+) -> int:
     """Entfernt Startereignisse eines Anbieters, die im Lauf vom 'stand' nicht
     mehr gemeldet wurden.
 
@@ -220,16 +231,69 @@ def entferne_unbestaetigte_starts(anbieter: str, stand: date, db_pfad: Path = DB
     Start wuerde also weiter als bevorstehend angezeigt. Verglichen wird
     'gesehen_am': was der aktuelle Lauf angefasst hat, traegt sein Datum.
 
+    'nur_ab' beschraenkt das auf Termine ab diesem Tag (ab v1.9.0 fuer alle
+    Quellen ausser der Merkliste: heute). Ein schon gestarteter Titel ist
+    keine Ankuendigung mehr, die abgesagt werden koennte - meldet ihn ein Lauf
+    nicht mehr (etwa weil sein Staffelstart nicht mehr als "naechste Folge"
+    gefuehrt wird), soll er trotzdem noch RUECKBLICK_TAGE lang zu sehen sein.
+    Weg kommt er dann ueber raeume_starts_auf.
+
     Wichtig: Das darf nur je Anbieter geschehen und nur nach einem
     ERFOLGREICHEN Abruf - sonst wuerde ein Netzwerkfehler die vorhandenen
     Termine dieses Anbieters mit loeschen.
     """
+    sql = "DELETE FROM starts WHERE anbieter = ? AND gesehen_am < ?"
+    parameter: list = [anbieter, stand.isoformat()]
+    if nur_ab is not None:
+        sql += " AND startdatum >= ?"
+        parameter.append(nur_ab.isoformat())
     with closing(_verbindung(db_pfad)) as conn, conn:
-        cur = conn.execute(
-            "DELETE FROM starts WHERE anbieter = ? AND gesehen_am < ?",
-            (anbieter, stand.isoformat()),
+        return conn.execute(sql, parameter).rowcount
+
+
+def vergiss_neu_fuer_nachgeholte(heute: date, db_pfad: Path = DB_PFAD) -> int:
+    """Einmalig beim ersten Abruf mit Rueckblick (Update auf v1.9.0): Bis
+    dahin wurde ein Start am Tag nach dem Termin geloescht. Der erste
+    Rueckblick holt diese Titel zurueck - mit heutigem Erstmals-Datum, sie
+    leuchteten also alle als "Neu" auf, obwohl sie nur wieder auftauchen. NULL
+    heisst wie beim Abo-Abgleich "gehoert zur Vergleichsbasis"."""
+    with closing(_verbindung(db_pfad)) as conn, conn:
+        return conn.execute(
+            """
+            UPDATE starts SET erstmals_gesehen_am = NULL
+            WHERE erstmals_gesehen_am = ? AND startdatum < ? AND art != 'merkliste'
+            """,
+            (heute.isoformat(), heute.isoformat()),
+        ).rowcount
+
+
+def hole_gestartete_filme(ab: date, bis: date, db_pfad: Path = DB_PFAD) -> list[dict]:
+    """Kino- und Digitalstarts im Zeitraum [ab, bis] - die Filme, fuer die der
+    Abruf nachsieht, wo sie inzwischen laufen (je Titel einmal)."""
+    with closing(_verbindung(db_pfad)) as conn:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT tmdb_id, medientyp FROM starts
+            WHERE art IN ('kino', 'digital') AND startdatum >= ? AND startdatum <= ?
+            """,
+            (ab.isoformat(), bis.isoformat()),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def speichere_bezug(bezug: dict[tuple[int, str], list[dict]], db_pfad: Path = DB_PFAD) -> None:
+    """Merkt sich je Titel, wo er gerade abrufbar ist (watch/providers, als
+    JSON). Nur erfolgreiche Abfragen kommen hier an - ein fehlgeschlagener
+    Abruf laesst den alten Stand stehen."""
+    jetzt = datetime.now().isoformat(timespec="seconds")
+    with closing(_verbindung(db_pfad)) as conn, conn:
+        conn.executemany(
+            "UPDATE titel SET bezug_json = ?, bezug_am = ? WHERE tmdb_id = ? AND medientyp = ?",
+            [
+                (json.dumps(gruppen, ensure_ascii=False), jetzt, tmdb_id, medientyp)
+                for (tmdb_id, medientyp), gruppen in bezug.items()
+            ],
         )
-        return cur.rowcount
 
 
 def raeume_starts_auf(vor_datum: date, db_pfad: Path = DB_PFAD) -> int:

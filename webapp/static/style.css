@@ -576,7 +576,26 @@ section.abschnitt h2 {
 
 /* .karte (flex) und button (inline-block) setzen display selbst - ohne diese
    Regel wuerde das hidden-Attribut des Schnellfilters ueberstimmt. */
-.karte[hidden], section.abschnitt[hidden], .filter-zuruecksetzen[hidden] { display: none; }
+.karte[hidden], section.abschnitt[hidden], .filter-zuruecksetzen[hidden], [data-kartengruppe][hidden] { display: none; }
+
+/* Bereits gestartet (Rueckblick, ab v1.9.0): bleibt lesbar, tritt aber hinter
+   das Kommende zurueck. Beim Darueberfahren wieder voll da. */
+.karte.gestartet { opacity: 0.68; filter: saturate(0.7); transition: opacity 0.15s ease, filter 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease; }
+.karte.gestartet:hover, .karte.gestartet:focus-within { opacity: 1; filter: none; }
+
+.gestartet-gruppe { margin-top: 1.4rem; }
+.gestartet-ueberschrift {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin: 0 0 0.8rem;
+}
+
+.badge-mehr { background: var(--chip-bg); color: var(--fg); }
+/* Lange Kanalnamen ("Studiocanal Presents MOVIECULT Amazon Channel") liefen
+   sonst rechts aus der Karte; der volle Name steht im Tooltip der Zeile. */
+.karte .jetzt-verfuegbar .badges { max-width: 100%; }
+.karte .jetzt-verfuegbar .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 .schnellfilter {
   display: flex;
