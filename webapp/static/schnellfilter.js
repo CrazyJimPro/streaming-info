@@ -66,6 +66,15 @@
       if (sichtbare > 0) irgendwasSichtbar = true;
     });
 
+    // Der eingeklappte Block "Bereits gestartet" der Wochenansicht: seine
+    // Anzahl folgt dem Filter, ohne Treffer verschwindet er ganz.
+    document.querySelectorAll("[data-wochen-vergangen]").forEach(function (block) {
+      var treffer = block.querySelectorAll(".karte:not([hidden])").length;
+      var zaehler = block.querySelector("[data-anzahl-vergangen]");
+      if (zaehler) zaehler.textContent = treffer + " Titel";
+      block.hidden = aktiv && treffer === 0;
+    });
+
     artKnoepfe.forEach(function (k) {
       k.setAttribute("aria-pressed", String(k.getAttribute("data-art") === art));
     });

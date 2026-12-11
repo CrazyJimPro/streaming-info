@@ -375,17 +375,41 @@
   </section>
   </div>
 
-  <div data-ansicht-inhalt="woche">
-  {% for woche in zeitleiste %}
+  {# Wochenansicht: ab "Diese Woche" chronologisch. Ganz vergangene Wochen
+     (Rueckblick, ab v1.9.0) folgen erst am Ende, die juengste zuerst, und
+     sind einklappbar - sonst stuenden bei jedem Oeffnen Dutzende schon
+     gestartete Karten vor dem, was kommt. #}
+  {% set kommende_wochen = zeitleiste | rejectattr('vergangen') | list %}
+  {% set vergangene_wochen = zeitleiste | selectattr('vergangen') | reverse | list %}
+  {% macro woche_abschnitt(woche) %}
   <section class="abschnitt" data-abschnitt="{{ woche.kennung }}">
     <h2>📅 {{ woche.titel }} <span class="woche-zeitraum">{{ woche.zeitraum }}</span></h2>
     <div class="karten-grid">
       {% for eintrag in woche.eintraege %}{{ kachel(eintrag) }}{% endfor %}
     </div>
   </section>
+  {% endmacro %}
+  <div data-ansicht-inhalt="woche">
+  {% for woche in kommende_wochen %}
+  {{ woche_abschnitt(woche) }}
   {% else %}
   <p class="leer-hinweis">Im gewählten Zeitraum ist nichts angekündigt. Ein längerer Vorschau-Zeitraum in den <a href="{{ url_for('einstellungen_seite') }}">Einstellungen</a> bringt meist mehr.</p>
   {% endfor %}
+  {% if vergangene_wochen %}
+  {% set anzahl_vergangen = vergangene_wochen | map(attribute='eintraege') | map('length') | sum %}
+  <div class="vergangen-block" data-wochen-vergangen>
+    <div class="vergangen-kopf">
+      <h2>⏪ Bereits gestartet
+        <span class="woche-zeitraum">frühere Wochen &middot; <span data-anzahl-vergangen>{{ anzahl_vergangen }} Titel</span></span>
+      </h2>
+      <button type="button" class="klapp-knopf" data-klapp="wochen-vergangen"
+              aria-controls="wochen-vergangen" aria-expanded="false">Ausklappen ▾</button>
+    </div>
+    <div class="klapp-inhalt" id="wochen-vergangen" hidden>
+      {% for woche in vergangene_wochen %}{{ woche_abschnitt(woche) }}{% endfor %}
+    </div>
+  </div>
+  {% endif %}
   </div>
 
   <button type="button" class="nach-oben" id="nach-oben" title="Nach oben" aria-label="Nach oben" tabindex="-1" aria-hidden="true">↑</button>
@@ -462,6 +486,32 @@
   <script src="{{ url_for('static', filename='ansicht.js') }}"></script>
   <script src="{{ url_for('static', filename='highlights.js') }}"></script>
   <script src="{{ url_for('static', filename='schnellfilter.js') }}"></script>
+  <script>
+    // "Bereits gestartet" in der Wochenansicht ein-/ausklappen. Eingeklappt
+    // ist der Normalfall; wer aufklappt, findet den Block beim naechsten
+    // Oeffnen wieder offen (gemerkt im Browser). Laeuft vor
+    // scrollposition.js, damit die Rueckkehr zu einer Karte im Block klappt.
+    (function () {
+      var knopf = document.querySelector('[data-klapp="wochen-vergangen"]');
+      if (!knopf) return;
+      var inhalt = document.getElementById("wochen-vergangen");
+      var schluessel = "si-klapp-wochen-vergangen";
+      function klappen(offen, merken) {
+        inhalt.hidden = !offen;
+        knopf.setAttribute("aria-expanded", String(offen));
+        knopf.textContent = offen ? "Einklappen ▴" : "Ausklappen ▾";
+        if (merken) {
+          try { localStorage.setItem(schluessel, offen ? "auf" : "zu"); } catch (e) {}
+        }
+      }
+      var gespeichert = null;
+      try { gespeichert = localStorage.getItem(schluessel); } catch (e) {}
+      klappen(gespeichert === "auf", false);
+      knopf.addEventListener("click", function () {
+        klappen(inhalt.hidden, true);
+      });
+    })();
+  </script>
   <script src="{{ url_for('static', filename='scrollposition.js') }}"></script>
   <script>
     // Erklaertexte hinter dem ⓘ an der Ueberschrift: einmal gelesen, belegen

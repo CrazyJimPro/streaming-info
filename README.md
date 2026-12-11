@@ -222,10 +222,10 @@ Ganz links in der Filterleiste sitzt der Umschalter
 
 - **Nach Bereich** (wie bisher): getrennte Abschnitte für Streaming, Kino und
   Digital.
-- **Nach Woche:** alles gemischt und nach Kalenderwochen sortiert — zuerst
-  **„Vorletzte Woche"** und **„Letzte Woche"** (bereits Gestartetes, siehe
-  unten), dann **„Diese Woche"**, **„Nächste Woche"**, danach
-  **„KW 47 · 16.11.–22.11."** usw.
+- **Nach Woche:** alles gemischt und nach Kalenderwochen sortiert — **„Diese
+  Woche"**, **„Nächste Woche"**, danach **„KW 47 · 16.11.–22.11."** usw.
+  Frühere Wochen stehen ganz unten im eingeklappten Block **„Bereits
+  gestartet"** (siehe unten).
   Woher ein Titel kommt, zeigt weiterhin sein farbiges Abzeichen (Netflix,
   Kino, digital …).
 
@@ -247,8 +247,12 @@ gemerkte Titel, sondern alles aus Streaming, Kino und Digital.
 
 - **Nach Bereich:** In jedem Abschnitt steht zuerst das Kommende. Darunter folgt
   **„Bereits gestartet"**, das zuletzt Gestartete vorn.
-- **Nach Woche:** Die Wochen **„Vorletzte Woche"** und **„Letzte Woche"** stehen
-  vor „Diese Woche".
+- **Nach Woche:** Ganz unten steht der Block **„Bereits gestartet"** mit
+  **„Letzte Woche"** und **„Vorletzte Woche"**. Er ist zuerst eingeklappt; die
+  Zahl daneben sagt, wie viele Titel drinstecken. Ein Klick auf **„Ausklappen"**
+  öffnet ihn. Die App merkt sich das: Wer ihn offen lässt, findet ihn beim
+  nächsten Öffnen wieder offen. Was in **dieser** Woche schon gestartet ist,
+  steht weiter oben bei „Diese Woche".
 - Gestartete Karten sind **etwas blasser** und tragen statt des Countdowns
   **„gestern"** bzw. **„vor 5 Tagen"**. Fährst du mit der Maus darüber, sind sie
   wieder voll da. Merken (☆), Ausblenden (✕) und die Detailansicht funktionieren

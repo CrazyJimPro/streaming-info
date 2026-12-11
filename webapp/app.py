@@ -706,6 +706,9 @@ def _zeitleiste(streaming: list[dict], kino: list[dict], digital: list[dict], he
                 "zeitraum": f"{montag:%d.%m.}–{sonntag:%d.%m.}",
                 "kennung": f"woche-{montag.isoformat()}",
                 "eintraege": eintraege,
+                # Ganz vergangene Wochen (Rueckblick) stehen in der Ansicht
+                # am Ende und eingeklappt - siehe index.html.
+                "vergangen": abstand < 0,
             }
         )
     return ergebnis
